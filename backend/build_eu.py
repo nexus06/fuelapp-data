@@ -198,11 +198,11 @@ def from_austria():
                     f"?latitude={lat:.3f}&longitude={lng:.3f}&fuelType={code}&includeClosed=false"
                 )
                 try:
-                    rows = json.loads(fetch(url, attempts=1, timeout=30))
+                    rows = json.loads(fetch(url, attempts=1, timeout=10))
                     failures = 0
                 except Exception:  # noqa: BLE001
                     failures += 1
-                    if failures >= 10 and not stations:
+                    if failures >= 4 and not stations:
                         raise RuntimeError("E-Control API unreachable")
                     continue
                 for r in rows:
