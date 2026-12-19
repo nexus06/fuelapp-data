@@ -150,6 +150,38 @@ def main():
         json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
     size = os.path.getsize("site/insights.json")
     print(f"insights.json: {size} bytes, history days: {len(snaps)}")
+    write_local(stations, snaps, today)
+
+
+def write_local(stations, snaps, today):
+    """Compact per-station reference prices so the app can rank any area locally.
+
+    Only stations whose price changed since the reference day are listed; others have no delta.
+    """
+    refs = {}
+    for days in PERIODS:
+        ref_dates = [d for d in snaps if today - timedelta(days=days) <= d < today]
+        refs[days] = (min(ref_dates), (today - min(ref_dates)).days) if ref_dates else (None, 0)
+    fuels = {}
+    for i, name in enumerate(FUELS):
+        changed = {}
+        for s in stations:
+            p = s["prices"].get(name)
+            if not valid(p):
+                continue
+            prev = []
+            for days in PERIODS:
+                ref_day = refs[days][0]
+                row = snaps[ref_day].get(s["id"]) if ref_day else None
+                v = row[i] if row else 0
+                prev.append(v if valid(v) and v != p else 0)
+            if any(prev):
+                changed[s["id"]] = prev
+        fuels[name] = changed
+    out = {"days7": refs[7][1], "days30": refs[30][1], "fuels": fuels}
+    with open("site/insights-local.json", "w", encoding="utf-8") as f:
+        json.dump(out, f, separators=(",", ":"))
+    print(f"insights-local.json: {os.path.getsize('site/insights-local.json')} bytes")
 
 
 if __name__ == "__main__":
