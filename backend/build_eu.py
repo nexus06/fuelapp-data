@@ -225,7 +225,7 @@ COUNTRIES = {
     "fr": (from_france, "Prix des carburants en France (data.gouv.fr, Licence Ouverte)"),
     "it": (from_italy, "Osservatorio prezzi carburanti, MIMIT (IODL 2.0)"),
     "pt": (from_portugal, "DGEG - Direção-Geral de Energia e Geologia"),
-    "at": (from_austria, "E-Control Spritpreisrechner (Austria)"),
+    # Austria is disabled: the E-Control API is unreliable from CI runners and the sweep is too slow.
 }
 
 

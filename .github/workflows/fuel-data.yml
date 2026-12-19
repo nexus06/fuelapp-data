@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
       - name: Build fuel.json
         run: python backend/build_fuel.py
-      - name: Build country catalogs (FR, IT, PT, AT)
+      - name: Build country catalogs (FR, IT, PT)
         run: python backend/build_eu.py
       - name: Build insights.json and daily snapshot
         run: python backend/build_insights.py
