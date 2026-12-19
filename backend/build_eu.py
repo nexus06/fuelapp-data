@@ -99,7 +99,9 @@ def italy_rows(url):
     lines = text.splitlines()
     if lines and "idImpianto" not in lines[0]:
         lines = lines[1:]
-    return csv.DictReader(io.StringIO("\n".join(lines)), delimiter=";")
+    # The ministry switched from ';' to '|' in February 2026; detect it from the header.
+    delimiter = "|" if lines and "|" in lines[0] else ";"
+    return csv.DictReader(io.StringIO("\n".join(lines)), delimiter=delimiter)
 
 
 def italy_fuel(desc):
@@ -131,7 +133,7 @@ def from_italy():
         if fuel not in slot or price < slot[fuel]:
             slot[fuel] = price
     stations = []
-    for row in italy_rows("https://www.mimit.gov.it/images/exportCSV/anagrafica_impianti_attivo.csv"):
+    for row in italy_rows("https://www.mimit.gov.it/images/exportCSV/anagrafica_impianti_attivi.csv"):
         sid = row.get("idImpianto")
         prices = prices_by_id.get(sid)
         lat, lng = num(row.get("Latitudine")), num(row.get("Longitudine"))
@@ -185,6 +187,7 @@ AT_FUELS = {"DIE": "GASOLEO_A", "SUP": "GASOLINA_95"}
 
 def from_austria():
     stations = {}
+    failures = 0
     lat = 46.4
     while lat <= 49.1:
         lng = 9.5
@@ -195,8 +198,12 @@ def from_austria():
                     f"?latitude={lat:.3f}&longitude={lng:.3f}&fuelType={code}&includeClosed=false"
                 )
                 try:
-                    rows = json.loads(fetch(url, attempts=2, timeout=30))
+                    rows = json.loads(fetch(url, attempts=1, timeout=30))
+                    failures = 0
                 except Exception:  # noqa: BLE001
+                    failures += 1
+                    if failures >= 10 and not stations:
+                        raise RuntimeError("E-Control API unreachable")
                     continue
                 for r in rows:
                     loc = r.get("location") or {}
