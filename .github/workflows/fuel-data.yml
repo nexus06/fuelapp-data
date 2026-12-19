@@ -11,7 +11,7 @@ on:
       - .github/workflows/fuel-data.yml
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -32,6 +32,15 @@ jobs:
           python-version: "3.12"
       - name: Build fuel.json
         run: python backend/build_fuel.py
+      - name: Build insights.json and daily snapshot
+        run: python backend/build_insights.py
+      - name: Commit snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/snapshots
+          git diff --cached --quiet || git commit -m "data: snapshot $(date -u +%F)"
+          git push
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
