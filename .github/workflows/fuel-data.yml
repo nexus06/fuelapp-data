@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - backend/**
+      - static/**
       - .github/workflows/fuel-data.yml
 
 permissions:
@@ -43,6 +44,8 @@ jobs:
           git add data/snapshots
           git diff --cached --quiet || git commit -m "data: snapshot $(date -u +%F)"
           git push
+      - name: Copy static pages
+        run: cp -r static/. site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
