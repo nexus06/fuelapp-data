@@ -35,6 +35,10 @@ jobs:
         run: python backend/build_fuel.py
       - name: Build country catalogs (FR, IT, PT)
         run: python backend/build_eu.py
+      - name: Build chargers.json
+        env:
+          OCM_API_KEY: ${{ secrets.OCM_API_KEY }}
+        run: python backend/build_chargers.py
       - name: Build insights.json and daily snapshot
         run: python backend/build_insights.py
       - name: Commit snapshot
