@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds site/fuel.json, the fuel catalog served to the app through GitHub Pages.
 
-Source order: MITECO official REST service, then the Gasolina hoy mirror. If both fail, the last
+Source order: MITECO official REST service, then davito.es, then the Gasolina hoy mirror. If all fail, the last
 published file is kept so the app never loses its data source.
 
 Prices are integers in thousandths of a euro per unit (1459 = 1.459 EUR/L).
@@ -21,6 +21,15 @@ MITECO_URL = (
     "PreciosCarburantes/EstacionesTerrestres/"
 )
 MIRROR_URL = "https://preciosgasolina.es/datos/gasolineras-hoy.csv"
+DAVITO_URL = "https://davito.es/api/gasolineras/v1/compacto"
+MATCH_DEG = 0.0004
+DAVITO_FUELS = {
+    "gasolina95": "GASOLINA_95",
+    "gasolina98": "GASOLINA_98",
+    "diesel": "GASOLEO_A",
+    "diesel_premium": "GASOLEO_PREMIUM",
+    "glp": "GLP",
+}
 PUBLISHED_URL = os.environ.get("PUBLISHED_URL", "https://nexus06.github.io/fuelapp-data/fuel.json")
 OUT_DIR = "site"
 UA = "Mozilla/5.0 (compatible; fuelapp-data/1.0)"
@@ -116,6 +125,55 @@ def from_miteco():
     return "MITECO", updated_ms, out
 
 
+def from_davito():
+    """davito.es compact feed. Its ids are internal, so stations are matched by position to the ministry ids
+    of the last published catalog to keep favorites working; unmatched stations get a `dv-` id."""
+    body, _ = fetch(DAVITO_URL)
+    data = json.loads(body.decode("utf-8-sig"))
+    updated_ms = int(datetime.fromisoformat(data["datos_actualizados"]).timestamp() * 1000)
+    cols = {name: i for i, name in enumerate(data["columnas"])}
+
+    ref_body, _ = fetch(PUBLISHED_URL)
+    grid = {}
+    for ref in json.loads(ref_body)["stations"]:
+        grid.setdefault((round(ref["lat"] / 0.0005), round(ref["lng"] / 0.0005)), []).append(ref)
+    used = set()
+
+    def match(lat, lng):
+        cx, cy = round(lat / 0.0005), round(lng / 0.0005)
+        best, best_d = None, MATCH_DEG * MATCH_DEG
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for ref in grid.get((cx + dx, cy + dy), ()):
+                    d = (ref["lat"] - lat) ** 2 + (ref["lng"] - lng) ** 2
+                    if d < best_d and ref["id"] not in used:
+                        best, best_d = ref, d
+        return best
+
+    out = []
+    for row in data["filas"]:
+        lat, lng = row[cols["lat"]], row[cols["lon"]]
+        prices = {fuel: m for col, fuel in DAVITO_FUELS.items() if (m := milli(row[cols[col]]))}
+        if lat is None or lng is None or not prices:
+            continue
+        ref = match(lat, lng)
+        if ref:
+            used.add(ref["id"])
+        s = station(
+            ref["id"] if ref else f"dv-{row[cols['id']]}",
+            (row[cols["rotulo"]] or "").strip(),
+            (row[cols["direccion"]] or "").strip(),
+            (row[cols["localidad"]] or "").strip(),
+            lat,
+            lng,
+            "24H" in (row[cols["horario"]] or "").upper(),
+            prices,
+        )
+        if s:
+            out.append(s)
+    return "davito.es", updated_ms, out
+
+
 def from_mirror():
     body, headers = fetch(MIRROR_URL)
     updated_ms = int(time.time() * 1000)
@@ -148,7 +206,7 @@ def from_mirror():
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     result = None
-    for source in (from_miteco, from_mirror):
+    for source in (from_miteco, from_davito, from_mirror):
         try:
             name, updated_ms, stations = source()
             if len(stations) > 1000:
@@ -158,7 +216,7 @@ def main():
                     "generatedAt": int(time.time() * 1000),
                     "attribution": (
                         "Ministerio para la Transición Ecológica y el Reto Demográfico "
-                        "(Geoportal de Gasolineras); mirror: Gasolina hoy (preciosgasolina.es, CC BY 4.0)"
+                        "(Geoportal de Gasolineras); respaldo: davito.es y Gasolina hoy (preciosgasolina.es, CC BY 4.0)"
                     ),
                     "stations": stations,
                 }
