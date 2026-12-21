@@ -2,7 +2,9 @@ name: Publish fuel data
 
 on:
   schedule:
-    - cron: "30 5 * * *"
+    - cron: "17 5 * * *"
+    - cron: "43 8 * * *"
+    - cron: "11 13 * * *"
   workflow_dispatch:
   push:
     branches: [main]
