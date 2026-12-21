@@ -16,10 +16,10 @@ import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-MITECO_URL = (
-    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
-    "PreciosCarburantes/EstacionesTerrestres/"
-)
+MITECO_URLS = [
+    "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
+    "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
+]
 MIRROR_URL = "https://preciosgasolina.es/datos/gasolineras-hoy.csv"
 DAVITO_URL = "https://davito.es/api/gasolineras/v1/compacto"
 MATCH_DEG = 0.0004
@@ -103,8 +103,19 @@ def station(sid, brand, address, city, lat, lng, h24, prices):
 
 
 def from_miteco():
-    body, _ = fetch(MITECO_URL)
-    data = json.loads(body.decode("utf-8-sig"))
+    data = None
+    for url in MITECO_URLS:
+        try:
+            body, _ = fetch(url, attempts=2)
+            data = json.loads(body.decode("utf-8-sig"))
+            if not data.get("ListaEESSPrecio"):
+                raise ValueError("empty station list")
+            print(f"MITECO answered at {url}")
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"MITECO {url} unavailable: {e}", file=sys.stderr)
+    if data is None:
+        raise RuntimeError("MITECO unavailable at every known domain")
     updated = datetime.strptime(data["Fecha"].strip(), "%d/%m/%Y %H:%M:%S")
     updated_ms = int(updated.replace(tzinfo=ZoneInfo("Europe/Madrid")).timestamp() * 1000)
     out = []
